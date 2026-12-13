@@ -30,9 +30,9 @@ function sale(name = '', unit = '项', quantity = '1', price = '0') {
 }
 const labels = {
   contract: '合同原价',
-  additions: '已确认增项',
-  reductions: '已确认减项',
-  pending: '待确认增项',
+  additions: '历史已确认增项',
+  reductions: '历史已确认减项',
+  pending: '历史待确认增项',
   targetPercent: '目标利润率 (%)',
   other: '其他成本',
   monthly: '公司月固定开支',
@@ -42,7 +42,7 @@ const labels = {
 function sample(id) {
   if (id === 'empty')
     return {
-      version: 2,
+      version: 4,
       contract: '0',
       additions: '0',
       reductions: '0',
@@ -56,18 +56,40 @@ function sample(id) {
       sales: [],
     };
   const risk = id === 'risk';
+  const cabinet = id === 'cabinet';
   return {
-    version: 2,
+    version: 4,
     contract: risk ? '135000' : '180000',
     additions: '6000',
     reductions: '2000',
-    pending: risk ? '25000' : '4000',
+    pending: cabinet ? '0' : risk ? '25000' : '4000',
     targetPercent: '15',
     other: '12000',
-    monthly: '36000',
+    monthly: id === 'shop' ? '50000' : '36000',
     concurrent: '6',
     months: '3',
     stages: [
+      ...(cabinet
+        ? [
+            {
+              name: '定制木作',
+              labor: line('1500'),
+              material: line('8000'),
+              changes: [
+                {
+                  ...newOrder('cabinet'),
+                  name: '全屋柜体超面积',
+                  scope: '仅含超出部分柜体，灯带和玻璃门另计',
+                  included: '30',
+                  actual: '45',
+                  rate: '799',
+                  labor: '1200',
+                  material: '7800',
+                },
+              ],
+            },
+          ]
+        : []),
       {
         name: '瓷砖铺贴',
         labor: { ...line('6000'), measure: { quantity: '100', price: '55' } },
@@ -99,13 +121,14 @@ let data,
 const views = [];
 const buttons = [...document.querySelectorAll('nav button')];
 function panel(id) {
+  if (id === 'changes') drawOrders();
   for (const button of buttons) {
     const active = button.dataset.panel === id;
     byId(button.dataset.panel).hidden = !active;
     button.setAttribute('aria-pressed', String(active));
   }
-  byId('print').hidden = id === 'sales';
-  byId('summary').hidden = id === 'sales';
+  byId('print').hidden = ['sales', 'rates', 'shop'].includes(id);
+  byId('summary').hidden = byId('print').hidden;
 }
 for (const button of buttons)
   button.onclick = () => panel(button.dataset.panel);
@@ -161,6 +184,7 @@ function group(parent, key, row) {
         field(grid, m, 'loss', '损耗率（%）');
         field(grid, m, 'pack', '采购步长 / 每箱量');
       }
+      connectRate(grid, m, key);
     } else field(grid, item, 'remaining', '预计后续（元）');
   }
   toggle.onclick = () => {
@@ -210,6 +234,7 @@ function addQuote(row) {
 }
 function load(input, id) {
   data = input;
+  prepareManagement(data, id);
   byId('example').value = exampleId = id;
   dirty = false;
   views.length = 0;
@@ -222,9 +247,11 @@ function load(input, id) {
       label,
       ['months', 'concurrent'].includes(key) ? 'numeric' : 'decimal',
     );
+  drawManagement();
   data.stages.forEach((s, i) => addStage(s, i === 0));
   data.sales.forEach(addQuote);
-  render();
+  byId('target').replaceChildren();
+  drawOrders();
 }
 function renderQuote() {
   const costs = document.querySelectorAll('#lines strong');
@@ -241,11 +268,16 @@ function renderQuote() {
 }
 function render() {
   renderQuote();
+  renderOrderNotes();
+  byId('alerts').replaceChildren();
   const box = byId('summary');
   box.replaceChildren();
   views.forEach((v, i) => {
     v.name.textContent = data.stages[i].name || '未命名工序';
-    v.del.disabled = views.length === 1;
+    v.del.disabled = views.length === 1 || !!data.stages[i].changes?.length;
+    v.del.title = data.stages[i].changes?.length
+      ? '请先处理关联变更单'
+      : '至少保留一道工序';
     v.amount.textContent =
       v.flag.textContent =
       v.labor.textContent =
@@ -258,6 +290,7 @@ function render() {
     r = estimate(data);
   } catch (e) {
     element(box, 'strong', e.message, 'warn');
+    showManagementError(e.message);
     element(box, 'p', '请检查合同与分摊、工序成本。修正后将自动重算。');
     return;
   }
@@ -290,6 +323,9 @@ function render() {
         note +
         '后续 ' +
         money(remaining) +
+        (row[key].incremental
+          ? ' · 变更新增 ' + money(row[key].incremental)
+          : '') +
         ' · 预计 ' +
         money(forecast) +
         (negative ? ' · 超限 ' : ' · 余量 ') +
@@ -300,6 +336,29 @@ function render() {
       : '限额内';
     view.flag.className = alerts.length ? 'bad' : 'good';
   });
+  const comparison = renderManagement(r);
+  renderAlerts(r, comparison);
+  r.stages.forEach((s, i) =>
+    s.changes.forEach((c, j) => {
+      const entry = data.stages[i].changes[j];
+      if (entry.kind === 'credit' || c.signed) return;
+      const view = orderViews.get(entry);
+      if (!view) return;
+      element(
+        view.note,
+        'div',
+        c.room >= 0n
+          ? '同时满足整户和单项利润率，还可优惠 ' + money(c.room) + ' 元'
+          : '要同时满足整户和单项目标，差价还需增加 ' + money(-c.room) + ' 元',
+        c.room < 0n ? 'warn' : '',
+      );
+      element(
+        view.note,
+        'small',
+        '仅模拟本单签认，其余金额不变。优惠仍须审批。',
+      );
+    }),
+  );
   const result = element(box, 'div', '', 'metrics');
   const percent =
     (r.profit * 10000n + (r.profit < 0n ? -1n : 1n) * (r.revenue / 2n)) /
@@ -360,6 +419,17 @@ function render() {
       money(r.pending) +
       ' 未计收入',
   );
+  if (r.stages.some((s) => s.changes.length))
+    element(
+      box,
+      'small',
+      '待签成本 ' +
+        money(r.exposed) +
+        ' 已预留 · 待签减项 ' +
+        money(r.pendingCredits) +
+        ' · 新单待收 ' +
+        money(r.outstanding),
+    );
 }
 byId('add').onclick = () => {
   const row = stage();
@@ -384,10 +454,12 @@ byId('example').onchange = (e) => {
     return;
   }
   load(sample(e.target.value), e.target.value);
+  if (exampleId === 'shop') panel('shop');
+  else if (exampleId === 'empty') panel('contract');
 };
 function validate(input) {
   if (
-    input.version !== 2 ||
+    ![2, 3, 4].includes(input.version) ||
     !Array.isArray(input.stages) ||
     !Array.isArray(input.sales)
   )
@@ -405,6 +477,11 @@ function validate(input) {
   check(input, Object.keys(labels));
   for (const row of input.stages) {
     check(row, ['name']);
+    if (row.changes !== undefined) {
+      if (!Array.isArray(row.changes)) throw Error();
+      for (const entry of row.changes)
+        check(entry, Object.keys(newOrder('extra')));
+    }
     for (const k of ['material', 'labor']) {
       check(row[k], ['limit', 'spent', 'remaining']);
       if (row[k].measure)
@@ -418,7 +495,8 @@ function validate(input) {
   }
   for (const row of input.sales)
     check(row, ['name', 'unit', 'quantity', 'price']);
-  estimate(input);
+  const result = estimate(input);
+  validateManagement(input, result);
   if (input.sales.length) quote(input.sales);
 }
 byId('save').onclick = () => {
@@ -428,14 +506,19 @@ byId('save').onclick = () => {
     alert(e.message || '请检查工序和报价');
     return;
   }
+  downloadJson('文山内部测算', data);
+};
+function downloadJson(name, object) {
   const link = document.createElement('a');
-  link.href = URL.createObjectURL(
-    new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
-  );
-  link.download = '文山内部测算-' + Date.now() + '.json';
+  const file = new Blob([JSON.stringify(object, null, 2)], {
+    type: 'application/json',
+  });
+  if (file.size > 1000000) return alert('文件超过 1 MB，请拆分后再保存。');
+  link.href = URL.createObjectURL(file);
+  link.download = name + '-' + Date.now() + '.json';
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 30000);
-};
+}
 byId('open').onclick = () => byId('file').click();
 byId('file').onchange = async (e) => {
   const file = e.target.files[0];
@@ -444,8 +527,13 @@ byId('file').onchange = async (e) => {
   try {
     if (file.size > 1000000) throw Error();
     const input = JSON.parse(await file.text());
+    if (input.version === 2 || input.version === 3)
+      prepareManagement(input, 'legacy');
     validate(input);
-    if (canReplace()) load(input, 'custom');
+    if (canReplace()) {
+      load(input, 'custom');
+      panel('cost');
+    }
   } catch {
     alert('导入失败。请使用本工具保存的有效 JSON 文件（不超过 1 MB）。');
   }
@@ -505,17 +593,373 @@ byId('print').onclick = () => {
         money(x.limit),
         data.stages[i][k].spent,
         money(x.remaining),
+        money(x.incremental),
         money(x.forecast),
         money(x.available),
       ]);
     }
   table(
     printout,
-    ['工序', '类型', '限额', '已发生', '后续', '预计', '余量'],
+    ['工序', '类型', '限额', '已发生', '后续', '变更新增', '预计', '余量'],
     rows,
   );
+  const orders = r.stages.flatMap((s, i) =>
+    s.changes.map((c, j) => [
+      s.name,
+      c.name,
+      c.signed ? data.stages[i].changes[j].reference : '待签',
+      money(c.delta),
+      money(c.cost),
+      money(c.received),
+      money(c.outstanding),
+    ]),
+  );
+  if (orders.length)
+    table(
+      printout,
+      ['工序', '变更', '签认单号', '拟调金额', '新增成本', '实收', '待收'],
+      orders,
+    );
   element(printout, 'p', byId('summary').innerText);
   window.print();
 };
 window.addEventListener('afterprint', () => printout.replaceChildren());
-load(sample('tile'), 'tile');
+const orderViews = new Map();
+const kindNames = { extra: '普通增项', credit: '减项', cabinet: '定制柜' };
+function newOrder(kind) {
+  return {
+    kind,
+    status: 'pending',
+    name: '',
+    scope: '',
+    reference: '',
+    received: '0',
+    included: '0',
+    actual: '0',
+    rate: '0',
+    amount: '0',
+    discount: '0',
+    labor: '0',
+    material: '0',
+  };
+}
+function orderPreview(entry) {
+  const c = priceChange(entry, data.targetPercent);
+  paper.replaceChildren();
+  element(paper, 'h2', '工程变更单 · ' + kindNames[entry.kind]);
+  element(paper, 'h3', c.name);
+  element(paper, 'p', entry.scope);
+  const items = [];
+  if (entry.kind === 'cabinet') {
+    items.push(
+      ['合同内 / 实测面积', entry.included + ' / ' + entry.actual + ' ㎡'],
+      ['超出面积 × 单价', money(c.area) + ' ㎡ × ' + money(c.unitPrice)],
+      ['面积补差', money(c.areaFee)],
+    );
+  }
+  items.push([
+    entry.kind === 'cabinet' ? '附加项' : '调整金额',
+    money(c.amount),
+  ]);
+  if (c.discount) items.push(['优惠', money(c.discount)]);
+  table(paper, ['说明', '金额（元）'], items);
+  element(
+    paper,
+    'h3',
+    (c.signed ? '合同调整 ¥' : '合同拟调整 ¥') + money(c.delta),
+  );
+  element(
+    paper,
+    'p',
+    c.signed ? '签认单号 ' + entry.reference : '待双方签字确认，未计入合同。',
+  );
+  element(
+    paper,
+    'p',
+    '业主签字 ______________　经办人 ______________　日期 __________',
+  );
+  byId('dialog').showModal();
+}
+function drawOrders() {
+  const target = byId('target');
+  const current = target.value;
+  target.replaceChildren();
+  data.stages.forEach(
+    (stage, i) =>
+      (element(target, 'option', stage.name || '未命名工序').value = String(i)),
+  );
+  if (current && data.stages[current]) target.value = current;
+  const list = byId('orders');
+  list.replaceChildren();
+  orderViews.clear();
+  for (const stage of data.stages)
+    for (const entry of stage.changes || []) {
+      const node = element(list, 'details');
+      node.open = orderViews.size === 0;
+      const top = element(node, 'summary');
+      const title = element(top, 'b');
+      const value = element(top, 'span');
+      const signed = entry.status === 'confirmed';
+      const credit = entry.kind === 'credit';
+      element(
+        top,
+        'small',
+        signed ? '已签认' : '待签认',
+        signed ? 'good' : 'bad',
+      );
+      element(node, 'h3', stage.name + ' / ' + kindNames[entry.kind]);
+      const grid = element(node, 'div', '', 'grid orderFields');
+      const name = field(grid, entry, 'name', '变更项目', 'text');
+      field(grid, entry, 'scope', '对外说明 · 原合同范围与本次变化', 'text');
+      if (entry.kind === 'cabinet') {
+        field(grid, entry, 'included', '合同包含（㎡）');
+        field(grid, entry, 'actual', '实测总面积（㎡）');
+        field(grid, entry, 'rate', '超出单价（元/㎡）');
+      }
+      field(
+        grid,
+        entry,
+        'amount',
+        entry.kind === 'cabinet'
+          ? '附加项合计（元）'
+          : credit
+            ? '核准减免额（填正数）'
+            : '增项差价（元）',
+      );
+      if (!credit) field(grid, entry, 'discount', '优惠（元）');
+      field(grid, entry, 'labor', '新增工费（元）');
+      field(grid, entry, 'material', '新增材料费（元）');
+      field(grid, entry, 'reference', '签认单号（每笔唯一）', 'text');
+      if (signed)
+        for (const input of grid.querySelectorAll('input'))
+          input.disabled = true;
+      if (signed && !credit)
+        field(grid, entry, 'received', '财务累计实收（元）');
+      const note = element(node, 'div', '', 'orderNote');
+      const actions = element(node, 'div', '', 'orderTools');
+      const preview = element(actions, 'button', '预览变更单');
+      preview.onclick = () => orderPreview(entry);
+      const toggle = element(
+        actions,
+        'button',
+        signed ? '撤回签认' : '登记已签认',
+        'primary',
+      );
+      const refresh = () => {
+        drawOrders();
+        change();
+        const v = orderViews.get(entry);
+        if (v) v.node.open = true;
+      };
+      toggle.onclick = () => {
+        if (signed && decimal(entry.received, '实收') > 0n)
+          return alert('已有收款，请先线下核实退款并更新实收金额。');
+        if (
+          !confirm(
+            signed
+              ? '确认撤回本条签认记录？新增成本将继续保留。'
+              : '已取得真实签字凭据并核对金额？登记后调整合同额，单据内容将锁定。',
+          )
+        )
+          return;
+        const old = entry.status;
+        entry.status = signed ? 'pending' : 'confirmed';
+        try {
+          estimate(data);
+        } catch (e) {
+          entry.status = old;
+          alert(e.message);
+          return;
+        }
+        refresh();
+      };
+      if (!signed)
+        element(actions, 'button', '移除草稿', 'remove').onclick = () => {
+          if (
+            !confirm(
+              '移除后该单成本也将移除。若已发生支出，请先转入工序成本。确认移除？',
+            )
+          )
+            return;
+          stage.changes.splice(stage.changes.indexOf(entry), 1);
+          refresh();
+        };
+      orderViews.set(entry, {
+        node,
+        title,
+        value,
+        note,
+        name,
+        toggle,
+        preview,
+      });
+    }
+  if (!orderViews.size)
+    element(
+      list,
+      'p',
+      '还没有变更单。选择归属工序后新增，或切换至示例 C 查看定制补差。',
+    );
+  render();
+}
+function renderOrderNotes() {
+  for (const [entry, v] of orderViews) {
+    v.title.textContent = entry.name || kindNames[entry.kind];
+    v.value.textContent = '';
+    v.preview.disabled = v.toggle.disabled = true;
+    v.note.replaceChildren();
+    try {
+      const c = priceChange(entry, data.targetPercent);
+      v.value.textContent = '¥' + money(c.delta);
+      if (entry.kind === 'cabinet')
+        element(
+          v.note,
+          'div',
+          '超出 ' +
+            money(c.area) +
+            ' ㎡ × ' +
+            money(c.unitPrice) +
+            ' 元 = ' +
+            money(c.areaFee) +
+            ' 元',
+        );
+      element(
+        v.note,
+        'div',
+        '新增成本 ' +
+          money(c.cost) +
+          ' 元 · 相对无此变更，签认后利润变化 ' +
+          money(c.impact) +
+          ' 元',
+      );
+      if (entry.kind !== 'credit') {
+        const gap = c.floor - c.delta;
+        element(
+          v.note,
+          'div',
+          '按目标利润率，单项最低补差 ' +
+            money(c.floor) +
+            ' 元' +
+            (gap > 0n
+              ? '，还差 ' + money(gap) + ' 元'
+              : '（仅计本单新增成本）'),
+          gap > 0n ? 'warn' : '',
+        );
+      } else
+        element(
+          v.note,
+          'div',
+          '减项不会自动冲销成本。已避免的费用请在原工序核减一次。',
+        );
+      element(
+        v.note,
+        'strong',
+        !c.signed
+          ? '待签认 · 已预留新增成本，暂不调整合同'
+          : entry.kind === 'credit'
+            ? '已从合同中扣减，请核对尾款'
+            : c.outstanding
+              ? '待收 ' + money(c.outstanding) + ' 元 · 暂缓下单'
+              : c.delta === 0n
+                ? '本单零收费 · 请复核让利审批与成本'
+                : '按登记已收齐 · 仍须复核现场与图纸',
+      );
+      v.preview.disabled = !entry.scope.trim();
+      v.toggle.disabled = false;
+    } catch (e) {
+      element(v.note, 'strong', e.message, 'warn');
+    }
+  }
+}
+for (const button of document.querySelectorAll('[data-kind]'))
+  button.onclick = () => {
+    const stage = data.stages[byId('target').value];
+    const entry = newOrder(button.dataset.kind);
+    (stage.changes ??= []).push(entry);
+    drawOrders();
+    change();
+    for (const [item, view] of orderViews) view.node.open = item === entry;
+    orderViews.get(entry).name.focus();
+  };
+function renderAlerts(r, comparison) {
+  const box = byId('alerts');
+  const issues = [];
+  const orders = [];
+  r.stages.forEach((s, i) => {
+    for (const key of ['labor', 'material']) {
+      const { available, forecast, limit } = s[key];
+      const label = s.name + ' · ' + (key === 'labor' ? '工费' : '材料');
+      const price = comparison?.rows.find((x) => x.i === i && x.key === key);
+      if (price?.variance > 0n)
+        issues.push({
+          i,
+          key,
+          label,
+          text: '高于标准 ' + money(price.variance) + ' 元',
+          gap: price.variance,
+        });
+      if (available < 0n || (forecast === 0n && limit > 0n)) {
+        issues.push({
+          i,
+          key,
+          label,
+          text:
+            available < 0n
+              ? '超限 ' + money(-available) + ' 元'
+              : '已设限额，费用为零，请核对漏项',
+          gap: -available,
+        });
+      }
+    }
+    for (const [j, c] of s.changes.entries()) {
+      const entry = data.stages[i].changes[j];
+      if (
+        !c.signed ||
+        c.outstanding ||
+        (entry.kind !== 'credit' && c.floor > c.delta)
+      )
+        orders.push({
+          entry,
+          label: c.name,
+          text: !c.signed
+            ? '待签认'
+            : c.outstanding
+              ? '待收 ' + money(c.outstanding) + ' 元'
+              : '低于目标补差',
+        });
+    }
+  });
+  issues.sort((a, b) => (a.gap > b.gap ? -1 : a.gap < b.gap ? 1 : 0));
+  const items = [...orders, ...issues];
+  if (!items.length) return;
+  const wrap = element(box, 'div', '', 'review');
+  element(wrap, 'strong', '优先核对 · ' + items.length + ' 项');
+  const more = element(wrap, 'details');
+  element(more, 'summary', '其余 ' + (items.length - 3) + ' 项');
+  more.hidden = items.length <= 3;
+  items.forEach((issue, i) => {
+    const button = element(i < 3 ? wrap : more, 'button', '', 'reviewRow');
+    element(button, 'span', issue.label);
+    element(button, 'b', issue.text + ' ›');
+    button.onclick = () => {
+      let target;
+      if (issue.entry) {
+        panel('changes');
+        target = orderViews.get(issue.entry).node;
+      } else target = views[issue.i][issue.key].parentElement;
+      target.closest('details').open = true;
+      target.scrollIntoView({ block: 'center' });
+    };
+  });
+  wrap.append(more);
+}
+const initial =
+  location.hash === '#cabinet'
+    ? 'cabinet'
+    : location.hash === '#shop' ||
+        (!location.hash && document.body.dataset.example === 'shop')
+      ? 'shop'
+      : 'tile';
+load(sample(initial), initial);
+if (initial === 'cabinet') panel('changes');
+if (initial === 'shop') panel('shop');

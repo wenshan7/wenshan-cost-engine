@@ -449,6 +449,175 @@ th:first-child {
     justify-self: start;
   }
 }
+#summary small {
+  display: block;
+}
+.review,
+.orderNote {
+  margin: 14px 0;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: #fcf4e8;
+  color: #77421b;
+  font-size: 14px;
+}
+.reviewRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  gap: 8px;
+  white-space: normal;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-top: 1px solid #eddfca;
+  color: inherit;
+  padding: 10px 0;
+  overflow-wrap: anywhere;
+  border-radius: 0;
+}
+.reviewRow b {
+  text-align: right;
+}
+.review strong {
+  display: block;
+  margin-bottom: 8px;
+}
+.reviewRow:last-child {
+  padding-bottom: 0;
+}
+.review summary {
+  min-height: 36px;
+}
+.orderTools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+.orderTools select {
+  flex: 1;
+}
+.orderFields {
+  margin: 12px 0;
+}
+.orderFields label:nth-child(2) {
+  grid-column: span 2;
+}
+.orderNote {
+  background: #edf5f2;
+  color: #23483f;
+  line-height: 1.9;
+}
+.orderNote strong {
+  display: block;
+}
+#orders h3 {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 700px) {
+  nav button {
+    font-size: 13px;
+  }
+  .orderTools {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .orderTools button {
+    padding: 9px 2px;
+    font-size: 12px;
+  }
+  .orderTools select,
+  .orderFields label:nth-child(2),
+  .orderFields label:first-child {
+    grid-column: 1/-1;
+  }
+  .reviewRow {
+    font-size: 12px;
+  }
+  .review {
+    padding: 12px;
+  }
+}
+#shopStats .metrics {
+  background: #123d3b;
+  border-radius: 12px;
+  padding: 20px;
+  gap: 12px;
+}
+#shopStats .metrics b {
+  font-size: clamp(18px, 2.4vw, 25px);
+}
+#shopStats p {
+  font-weight: 550;
+  margin: 12px 0 20px;
+}
+#volumeTable .planned {
+  background: #deefe9;
+  font-weight: 700;
+  color: #104b40;
+}
+#volumeTable th,
+#volumeTable td {
+  padding: 10px 6px;
+}
+#cashPanel {
+  border-top: 1px solid var(--rule);
+}
+#compare {
+  padding: 16px;
+  background: #eff6f3;
+  margin: 16px 0;
+  border-radius: 10px;
+}
+.rateCard {
+  margin-top: 16px;
+  border-top: 1px solid var(--rule);
+  padding: 12px 0;
+}
+.rateCard .grid {
+  margin-top: 6px;
+}
+.rateLink {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+  font-size: 15px;
+  min-height: 44px;
+}
+@media (max-width: 850px) {
+  nav {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+  }
+  nav button {
+    padding: 10px 2px;
+    font-size: 14px;
+  }
+  .rateCard .grid label:first-child,
+  #planInputs label:first-child {
+    grid-column: 1/-1;
+  }
+  #shopStats .metrics {
+    padding: 14px;
+  }
+  #volumeTable td,
+  #volumeTable th {
+    padding: 8px 2px;
+  }
+  #compare .reviewRow {
+    flex-wrap: wrap;
+  }
+}
+#shopStats small {
+  display: block;
+  margin: -6px 0 16px;
+}
+.library {
+  margin-bottom: 10px;
+}
 @media print {
   main,
   dialog,

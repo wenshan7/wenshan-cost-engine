@@ -7,7 +7,7 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'none'; script-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'"
     />
-    <title>文山 · 装修成本测算</title>
+    <title>文山 · 装修成本测算 0.4</title>
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
@@ -35,28 +35,89 @@
         <select id="example" aria-label="切换示例">
           <option value="tile">示例 A · 全屋装修</option>
           <option value="risk">示例 B · 变更风险</option>
+          <option value="cabinet">示例 C · 定制补差</option>
+          <option value="shop">示例 D · 门店经营</option>
           <option value="empty">新建空白项目</option>
           <option value="custom" disabled>我的测算</option>
         </select>
       </div>
       <section id="summary" aria-live="polite"></section>
       <nav aria-label="测算模块">
+        <button data-panel="shop" aria-pressed="false">老板看板</button>
         <button data-panel="cost" aria-pressed="true">工序成本</button>
-        <button data-panel="contract" aria-pressed="false">合同与分摊</button>
+        <button data-panel="rates" aria-pressed="false">标准价库</button>
+        <button data-panel="changes" aria-pressed="false">增减项</button>
+        <button data-panel="contract" aria-pressed="false">合同分摊</button>
         <button data-panel="sales" aria-pressed="false">客户报价</button>
       </nav>
+      <section id="shop" class="panel" hidden>
+        <div class="head">
+          <h2>每月经营测算</h2>
+          <button id="toContract">调整合同</button>
+        </div>
+        <p>
+          按当前这一户模拟稳定交付。每月签约量只有在订单持续转为交付、在建规模稳定时，才可参考这里的户数。
+        </p>
+        <div id="shopStats" aria-live="polite"></div>
+        <div class="grid" id="planInputs"></div>
+        <div id="volumeTable"></div>
+        <details id="cashPanel">
+          <summary><b>月末现金压力</b><span id="cashFlag"></span></summary>
+          <p>
+            填写全店当月现金收支，不填合同总价。默认当月支付全部固定开支，变动支出另填，切勿重复。空白表示未测算。
+          </p>
+          <div class="grid" id="cashInputs"></div>
+          <div id="cashResult" aria-live="polite"></div>
+        </details>
+      </section>
+      <section id="rates" class="panel" hidden>
+        <div class="head">
+          <h2>工料标准价库</h2>
+          <button id="toCost">去关联工序</button>
+        </div>
+        <p>
+          以公司核定价为准。示例均为虚构价格。按量计算的工序可以关联同单位标准价，修改标准不会改动实际进价。
+        </p>
+        <div id="compare"></div>
+        <div class="head library">
+          <button id="exportRates">导出价库</button>
+          <button id="importRates">合并价库</button>
+          <input id="rateFile" type="file" accept=".json" hidden />
+        </div>
+        <div class="head">
+          <button id="newLabor">＋ 工费标准</button
+          ><button id="newMaterial">＋ 材料标准</button>
+        </div>
+        <div id="priceList"></div>
+      </section>
       <section id="cost" class="panel">
         <div class="head">
           <h2>工料限额</h2>
           <button class="primary" id="add">＋ 添加工序</button>
         </div>
-        <p>金额单位为元。已发生含已承诺的支出，后续只填尚未计入的费用。</p>
+        <div id="alerts"></div>
+        <p>
+          金额单位为元。已发生含已承诺的支出，后续只填尚未计入的费用。增减项的新增成本会自动汇入，不要重复填。
+        </p>
         <div id="stages"></div>
+      </section>
+      <section id="changes" class="panel" hidden>
+        <h2>增减项台账</h2>
+        <p>
+          在下方选择工序，按与原合同的差额开单。签认和收款均为手工登记，须另存真实凭据。签认不会自动提高工料限额。
+        </p>
+        <div class="orderTools">
+          <select id="target" aria-label="归属工序"></select>
+          <button data-kind="extra">＋ 普通增项</button>
+          <button data-kind="credit">＋ 减项</button>
+          <button data-kind="cabinet" class="primary">＋ 定制柜</button>
+        </div>
+        <div id="orders"></div>
       </section>
       <section id="contract" class="panel" hidden>
         <h2>合同与分摊</h2>
         <p>
-          只把已确认的变更计入收入。尚未签字的升级，先把可能发生的支出纳入工序成本。
+          历史调整仅填未在增减项台账登记的金额。新变更请在增减项里开单，勿在两处重复登记。
         </p>
         <div class="grid" id="base"></div>
         <p>
@@ -90,6 +151,7 @@
       </div>
     </dialog>
     <script src="engine.js"></script>
+    <script src="management.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

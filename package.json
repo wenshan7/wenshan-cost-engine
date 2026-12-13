@@ -1,0 +1,9 @@
+{
+  "name": "wenshan-cost-engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Offline renovation cost forecasting and per-trade budget checks",
+  "license": "MIT",
+  "main": "engine.js",
+  "scripts": { "test": "node --test" }
+}

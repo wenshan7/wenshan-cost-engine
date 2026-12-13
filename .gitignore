@@ -1,0 +1,11 @@
+.DS_Store
+.env*
+node_modules/
+coverage/
+*.db
+*.sqlite*
+*.log
+*.csv
+*.xlsx
+*.pem
+*.key

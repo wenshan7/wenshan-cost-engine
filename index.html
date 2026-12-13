@@ -1,22 +1,95 @@
 <!doctype html>
 <html lang="zh-CN">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'">
-<title>文山 · 装修成本测算</title>
-<link rel="stylesheet" href="style.css">
-<main>
-  <header><span>WENSHAN / COST ENGINE</span><button id="print">打印 / 存 PDF</button></header>
-  <h1>装修成本测算</h1>
-  <p>金额单位为元。初始为虚构示例，数据仅在当前页面计算，刷新即清空改动。</p>
-  <section id="summary" aria-live="polite"></section>
-  <section><h2>01　合同与分摊</h2><div class="grid" id="base"></div>
-  <p>月固定开支按同期户数平摊，再乘以工期。其他成本可含税费、提成和预留损耗，请勿重复计入。</p></section>
-  <section><h2>02　逐项成本</h2>
-  <p>已发生含已承诺的支出。后续只填尚未计入的预计费用，包括待确认变更可能发生的支出。</p>
-  <div id="stages"></div><button id="add">＋ 添加工序</button></section>
-  <footer>仅供内部测算。签约额不等于到账金额，预计利润取决于成本是否填全。</footer>
-</main>
-<script src="engine.js"></script>
-<script src="app.js"></script>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'"
+    />
+    <title>文山 · 装修成本测算</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="brand">
+          <svg aria-hidden="true" viewBox="0 0 40 40">
+            <path
+              fill="currentColor"
+              d="M0 30 12 8h7L7 30zm11 0L23 8h7L18 30zm11 0 9-17 9 17z"
+            /></svg
+          >文山 <span>Cost Engine</span>
+        </div>
+        <div class="tools">
+          <button id="open">导入</button
+          ><input id="file" type="file" accept=".json" hidden /><button
+            id="save"
+          >
+            保存文件</button
+          ><button id="print">打印内部表</button>
+        </div>
+      </header>
+      <div class="intro">
+        <h1>装修成本测算</h1>
+        <select id="example" aria-label="切换示例">
+          <option value="tile">示例 A · 全屋装修</option>
+          <option value="risk">示例 B · 变更风险</option>
+          <option value="empty">新建空白项目</option>
+          <option value="custom" disabled>我的测算</option>
+        </select>
+      </div>
+      <section id="summary" aria-live="polite"></section>
+      <nav aria-label="测算模块">
+        <button data-panel="cost" aria-pressed="true">工序成本</button>
+        <button data-panel="contract" aria-pressed="false">合同与分摊</button>
+        <button data-panel="sales" aria-pressed="false">客户报价</button>
+      </nav>
+      <section id="cost" class="panel">
+        <div class="head">
+          <h2>工料限额</h2>
+          <button class="primary" id="add">＋ 添加工序</button>
+        </div>
+        <p>金额单位为元。已发生含已承诺的支出，后续只填尚未计入的费用。</p>
+        <div id="stages"></div>
+      </section>
+      <section id="contract" class="panel" hidden>
+        <h2>合同与分摊</h2>
+        <p>
+          只把已确认的变更计入收入。尚未签字的升级，先把可能发生的支出纳入工序成本。
+        </p>
+        <div class="grid" id="base"></div>
+        <p>
+          固定开支按同期户数等额分摊，再乘以工期。其他成本可含税费、提成和预留损耗，请勿重复计入。
+        </p>
+      </section>
+      <section id="sales" class="panel" hidden>
+        <div class="head">
+          <h2>客户报价单</h2>
+          <button class="primary" id="addQuote">＋ 添加项目</button>
+        </div>
+        <p>
+          单独试算对外价格，不改合同。可只报局部项目。打印前请核对名称和价格，勿填写内部信息。
+        </p>
+        <div id="lines"></div>
+        <div class="head">
+          <strong id="subtotal" aria-live="polite"></strong
+          ><button id="preview">预览客户单</button>
+        </div>
+      </section>
+      <footer>
+        仅在本页计算 · 未保存的改动将在刷新后丢失。保存的 JSON
+        含内部成本，请勿转发客户。<br />预估利润取决于成本是否填全，签约额不等于到账金额。虚构示例仅用于试算。
+      </footer>
+    </main>
+    <dialog id="dialog">
+      <div id="paper"></div>
+      <div class="tools">
+        <button id="close">返回修改</button
+        ><button id="customerPrint" class="primary">打印客户单 / PDF</button>
+      </div>
+    </dialog>
+    <script src="engine.js"></script>
+    <script src="app.js"></script>
+  </body>
 </html>
